@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-trae-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MindSpeed-LLM DeepSeek V4 训练显存计算器</title>
+<style>
+:root{
+  --bg:#fff; --panel:#fff; --panel2:#f6f8fa; --line:#d8dee4;
+  --tx:#1f2328; --dim:#656d76; --mono:'SF Mono',Consolas,'Cascadia Code',monospace;
+  --c-w:#0969da; --c-g:#8250df; --c-o:#087f8c; --c-a:#9a6700;
+  --c-d:#cf222e; --c-h:#bf3989; --c-x:#1a7f37;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#fff;color:var(--tx);font:14px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif}
+.app{display:flex;min-height:100vh}
+/* ---------- 侧栏 ---------- */
+.side{width:360px;flex:none;background:#f6f8fa;border-right:1px solid var(--line);padding:22px 20px;overflow-y:auto;position:sticky;top:0;height:100vh}
+.side h2{font-size:13px;letter-spacing:.02em;color:var(--tx);font-weight:600;margin:22px 0 9px}
+.side h2:first-child{margin-top:0}
+.frow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0}
+.frow label{color:#424a53;font-size:12.5px;flex:1;cursor:help}
+.frow input,.frow select{background:#fff;border:1px solid #afb8c1;color:var(--tx);border-radius:6px;padding:5px 8px;font-family:var(--mono);font-size:12.5px;width:126px;box-shadow:inset 0 1px 0 rgba(208,215,222,.2)}
+.frow input:disabled{opacity:.45;cursor:not-allowed}
+.frow input:focus,.frow select:focus{outline:2px solid rgba(9,105,218,.2);border-color:var(--c-w)}
+.hint{font-size:11.5px;color:var(--dim);background:#fff;border:1px solid var(--line);border-left:3px solid #afb8c1;padding:7px 9px;border-radius:6px;margin:7px 0}
+/* 结构只读表 */
+table.spec{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}
+table.spec td{padding:3.5px 6px;border-bottom:1px dashed var(--line)}
+table.spec td:first-child{color:var(--dim);width:56%}
+table.spec td:last-child{font-family:var(--mono);text-align:right}
+/* 开关 */
+.sw{position:relative;width:34px;height:18px;background:#afb8c1;border:1px solid #8c959f;border-radius:10px;cursor:pointer;transition:.15s;flex:none}
+.sw::after{content:'';position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:var(--dim);transition:.15s}
+.sw::after{background:#fff}
+.sw.on{background:var(--c-w);border-color:var(--c-w)}
+.sw.on::after{left:18px;background:#fff}
+
+/* ========== shell文件上传UI ========== */
+.shell-parse-area{margin-bottom:16px}
+.shell-parse-area input[type="file"]{
+  width:100%;
+  background:#fff;
+  border:1px solid var(--line);
+  color:var(--tx);
+  border-radius:8px;
+  padding:8px;
+  font-size:11px;
+}
+.shell-parse-area button{
+  width:100%;
+  margin-top:6px;
+  padding:7px;
+  background:#0969da;
+  border:1px solid var(--c-w);
+  color:#fff;
+  border-radius:6px;
+  cursor:pointer;
+  font-size:12px;
+}
+.parse-msg{font-size:11.5px;margin-top:4px;min-height:1.4em;}
+.msg-ok{color:var(--c-x)}
+.msg-err{color:var(--c-h)}
+.model-select{width:100%!important}
+.section-rule{height:1px;background:var(--line);margin:20px 0}
+
+/* ---------- 主区 ---------- */
+main{flex:1;padding:30px 40px 56px;max-width:1280px;min-width:0;background:#fff}
+.hero{padding:0 0 22px;border-bottom:1px solid var(--line);margin-bottom:22px}
+.hero h1{font-size:26px;font-weight:650;letter-spacing:-.02em}
+.hero h1 em{font-style:normal;color:var(--c-w)}
+.hero p{color:var(--dim);font-size:13px;margin-top:4px}
+.crosslink{margin-top:6px;font-size:12.5px}
+.crosslink a{color:var(--c-w);text-decoration:none;border-bottom:1px dashed var(--c-w)}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:18px 20px;margin-bottom:18px;box-shadow:0 1px 2px rgba(31,35,40,.04)}
+.card h3{font-size:15px;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.card h3 .dot{width:8px;height:8px;border-radius:50%}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:16px}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:8px;padding:15px 16px;box-shadow:0 1px 2px rgba(31,35,40,.04)}
+.kpi .v{font-size:22px;font-weight:700;font-family:var(--mono)}
+.kpi .l{font-size:12px;color:var(--dim);margin-top:2px}
+.kpi .s{font-size:11px;color:var(--dim);font-family:var(--mono);margin-top:2px;opacity:.8}
+.estimate{padding:4px 0 24px}
+.estimate .eyebrow{font-size:13px;color:var(--dim);margin-bottom:4px}
+.estimate .total{font-size:38px;line-height:1.2;font-weight:700;letter-spacing:-.03em}
+.estimate .caption{font-size:12px;color:var(--dim);margin-top:5px}
+.estimate .margin{font-size:14px;margin-top:12px}
+.estimate .margin.good{color:var(--c-x)}
+.estimate .margin.bad{color:var(--c-d)}
+.section-title{font-size:20px;font-weight:650;margin:8px 0 14px}
+.breakdown{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:28px}
+.metric{background:#fff;padding:15px 16px;min-height:108px}
+.metric .name{font-size:13px;color:var(--dim)}
+.metric .value{font-size:20px;font-weight:650;margin-top:4px}
+.metric .pct{font-size:11.5px;color:var(--dim);margin-top:2px}
+.memory-map{margin-bottom:28px}
+.details-card{margin-top:8px}
+.bar{display:flex;height:26px;border-radius:8px;overflow:hidden;border:1px solid var(--line);margin:10px 0 6px}
+.bar div{height:100%;min-width:2px;transition:.3s}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--dim);margin-top:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.part{border-top:1px solid var(--line);padding:14px 0}
+.part:first-of-type{border-top:0;padding-top:0}
+.part-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:16px}
+.part-h b{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:8px}
+.part-h .g{font:650 16px var(--mono)}
+.eq{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#f6f8fa;border:1px solid var(--line);font:600 14px/1.5 var(--mono);color:var(--tx);white-space:nowrap;overflow-x:auto}
+.tree{margin:4px 0 0}
+.tree details{border-top:1px solid #e8eaed}
+.tree>details:first-child{border-top:0}
+.tree summary{display:block;cursor:pointer;list-style:none;padding:0}
+.tree summary::-webkit-details-marker,.tree summary::marker{display:none;content:""}
+.tree .sum{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;padding:8px 0}
+.tree summary .nm::before{content:"▸";display:inline-block;width:1.15em;color:#1f6b56;font-size:12px}
+.tree details[open]>summary .nm::before{content:"▾"}
+.tree summary:hover .nm{color:#1f6b56}
+.tree .kids{padding-left:16px}
+.tree .leaf{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:7px 0 7px 1.15em;border-top:1px solid #e8eaed;font-size:14px}
+.tree .nm{font-size:14px;font-weight:500}
+.tree .fml{color:var(--dim);font-family:var(--mono);font-size:12px}
+.tree .sv{font-family:var(--mono);font-size:14px;white-space:nowrap}
+.sub{margin:8px 0 0;padding:0;list-style:none}
+.sub li{display:grid;grid-template-columns:1fr auto;gap:10px;padding:7px 0;font-size:14px}
+.sub .fml{color:var(--dim);font-family:var(--mono);font-size:12px}
+.sub .sv{font-family:var(--mono)}
+.note{font-size:12px;color:var(--dim);line-height:1.8}
+.note b{color:var(--tx)}
+footer{color:var(--dim);font-size:11.5px;padding:20px 0 40px;line-height:1.8}
+footer code{font-family:var(--mono);color:#0550ae;background:#ddf4ff;padding:1px 5px;border-radius:4px}
+footer a{color:var(--c-w);text-decoration:none}
+footer a:hover{text-decoration:underline}
+.source-links{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 16px}
+@media(max-width:900px){.app{flex-direction:column}.side{width:100%;height:auto;position:static;border-right:0;border-bottom:1px solid var(--line)}main{padding:24px 18px}.kpis{grid-template-columns:1fr 1fr}.breakdown{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+<!-- ================= 侧栏 ================= -->
+<aside class="side">
+  <h2>Configuration</h2>
+  <div class="frow"><label>模型</label><select id="modelSelect" class="model-select">
+    <option value="v4">DeepSeek V4 Flash</option>
+    <option value="v41">DeepSeek V4 Pro</option>
+  </select></div>
+
+  <h2>切分配置</h2>
+  <div class="frow"><label>卡数 / P</label><input id="worldInput" type="number" value="256"></div>
+  <div class="frow"><label>TP</label><input id="tp" type="number" value="2"></div>
+  <div class="frow"><label>PP</label><input id="pp" type="number" value="2"></div>
+  <div class="frow"><label>EP</label><input id="ep" type="number" value="128"></div>
+  <div class="frow"><label>CP</label><input id="cp" type="number" value="1"></div>
+  <div class="frow"><label>VPP</label><input id="vpp" type="number" value="11"></div>
+  <div class="frow"><label>decoder 层数</label><input id="layers" type="number" value="43"></div>
+  <div class="frow"><label>单卡容量 GiB</label><input id="capacityGB" type="number" value="64"></div>
+  <div class="frow"><label>HCCL_BUFFSIZE MB</label><input id="hcclMB" type="number" value="200"></div>
+  <div class="frow"><label>MTP 层数</label><input id="mtpLayers" type="number" value="1"></div>
+  <div class="hint" id="dpSummary">DP_dense = 1</div>
+
+  <h2>序列与 microbatch</h2>
+  <div class="frow"><label>mbs</label><input id="mb" type="number" value="1"></div>
+  <div class="frow"><label>seq_len</label><input id="seq" type="number" value="4096"></div>
+  <div class="frow"><label>global_batch</label><input id="gbs" type="number" value="2048"></div>
+
+  <h2>显存优化</h2>
+  <div class="frow"><label>full recompute</label><div class="sw on" id="recomp"></div></div>
+  <div class="frow"><label>选择性重计算</label><div class="sw" id="selectiveRecomp"></div></div>
+  <div class="frow"><label>swap optimizer</label><div class="sw on" id="swapOpt"></div></div>
+  <div class="frow"><label>swap optimizer times</label><input id="optTimes" type="number" value="16"></div>
+  <div class="frow"><label>moe-zero-memory</label><select id="moeZero"><option value="disable" selected="">disable</option><option value="level0">level0</option><option value="level1">level1</option></select></div>
+  <div class="frow"><label>grad reduce bf16</label><div class="sw" id="gradReduceBf16"></div></div>
+  <div class="frow"><label>优化器</label><select id="opt">
+      <option value="12" selected="">Adam/AdamW (12 B/param) exp_avg+exp_avg_sq+master_fp32</option>
+      <option value="8">Muon (8 B/param) momentum+master_fp32</option>
+  </select></div>
+
+  <h2>MindSpeed-LLM 扩展</h2>
+  <div class="frow"><label>卡/节点</label><input id="npusPerNode" type="number" value="16"></div>
+  <div class="frow"><label>节点数</label><input id="nnodes" type="number" value="16"></div>
+  <div class="frow"><label>专家数</label><input id="experts" type="number" value="256"></div>
+  <div class="frow"><label>激活安全系数</label><input id="actFactor" type="number" step="0.1" value="1.2"></div>
+  <div class="frow"><label>内存碎片 GiB（固定）</label><input id="fragGB" type="number" value="1" disabled></div>
+  <div class="frow"><label>PTA GiB（固定）</label><input id="ptaGB" type="number" value="1" disabled></div>
+  <div class="frow"><label>Device OS GiB（固定）</label><input id="osGB" type="number" value="3.5" disabled></div>
+
+  <h2>训练脚本</h2>
+  <div class="shell-parse-area">
+    <input id="shellFileInput" type="file" accept=".sh">
+    <button id="parseShellBtn">解析上传 sh 文件</button>
+    <div id="parseMsg" class="parse-msg"></div>
+  </div>
+
+  <h2>模型结构</h2>
+  <table class="spec" id="specTable"><tbody></tbody></table>
+</aside>
+<!-- ================= 主区 ================= -->
+<main>
+  <section class="estimate">
+    <div class="eyebrow">Estimated per device</div>
+    <div class="total" id="estimatedTotal">0.000 GiB</div>
+    <div class="caption">npu-smi Used 口径（含 HCCL / 碎片 / PTA / OS）</div>
+    <div class="memory-map">
+      <div class="bar" id="trainBar"></div>
+      <div class="legend" id="trainLegend"></div>
+    </div>
+    <div class="margin" id="capacityMargin"></div>
+  </section>
+
+  <h2 class="section-title">Breakdown</h2>
+  <div class="breakdown" id="trainKpis"></div>
+
+  <div class="eyebrow">Memory map</div>
+  <h2 class="section-title">显存构成</h2>
+  <div class="details-card">
+    <div class="tree" id="trainTree"></div>
+  </div>
+
+  <div class="eyebrow">Calibration</div>
+  <h2 class="section-title">实测校准（c1/c2 memory snapshot）</h2>
+  <div class="details-card">
+    <div class="hint"><b>c1（TP1/PP1/EP8/CP1，dp=8，edp=1）</b>：torch allocated 27723 MB（27.07 GiB）vs 计算 steady 27.07；max allocated 33883 MB（33.09 GiB）vs 计算峰值 33.07，误差 &lt;0.1%。构成：权重 9.04（实测 dense bf16 3.01 + expert bf16 6.00）+ fp32 梯度 18.03（实测 18.02）+ 峰值瞬态 6.00（实测 6.02）。</div>
+    <div class="hint"><b>c2（TP2/PP1/EP4/CP1，dp=4，edp=2）</b>：torch allocated 41715 MB（40.74 GiB）vs 计算 40.71；max allocated 54019 MB（52.75 GiB）vs 计算 52.71，误差 &lt;0.1%。构成：权重 13.59（实测 13.55）+ 梯度 27.12（实测 27.11）+ 峰值瞬态 12.00（实测 12.02）。</div>
+    <div class="hint"><b>峰值瞬态</b>实测为全量本地 expert bf16 的一次拷贝（c1 6.0 / c2 12.0 GiB），与 max_allocated−allocated 及释放的 inactive 大块（6101 / 12195 MiB）精确吻合，且与 edp 无关（edp=1 的 c1 同样出现）。</div>
+    <div class="hint"><b>swap 优化器状态常驻 Host</b>：c1 实测 41494 MB / c2 41654 MB = 12B×(2×dense shard + expert shard)（chained 优化器中 expert 子优化器重复持有 dense shard 状态），vs 计算 40.51 / 40.65 GiB。</div>
+    <div class="hint"><b>口径说明</b>：本页 total 为 npu-smi Used 口径（模型峰值 + HCCL + 碎片/PTA/OS 固定 5.5 GiB）；torch max reserved 实测 c1 38.86 / c2 54.26 GiB，allocator 余量 5.77 / 1.51 GiB，其波动由固定预留近似覆盖。</div>
+  </div>
+</main>
+</div>
+<script>
+'use strict';
+const FLASH_RATIOS = '0 0 ' + Array.from({length:41},(_,i)=>i%2?128:4).join(' ');
+const PRO_RATIOS  = '128 128 ' + Array.from({length:59},(_,i)=>i%2?128:4).join(' ');
+const MODELS = {
+  v4:  {label:'DeepSeek‑V4‑flash', sub:'deepseek4_flash',
+        H:4096,L:43,mtpL:1,V:129280,heads:64,qkHd:512,qLora:1024,kvLora:512,oLora:1024,oG:8,
+        ratios:FLASH_RATIOS,sw:128,E:256,topk:6,ffn:2048,sffn:2048,hcMult:4,idxH:64,idxD:128,
+        real_total_params_b:284.0, gbs:2048
+       },
+  v41: {label:'DeepSeek‑V4‑pro', sub:'deepseek4_pro',
+        H:7168,L:61,mtpL:1,V:129280,heads:128,qkHd:512,qLora:1536,kvLora:512,oLora:1024,oG:16,
+        ratios:PRO_RATIOS,sw:128,E:384,topk:6,ffn:3072,sffn:3072,hcMult:4,idxH:64,idxD:128,
+        real_total_params_b:1598.87, gbs:512},
+};
+const FIXED_RESERVE_GIB = Object.freeze({fragGB:1, ptaGB:1, osGB:3.5});
+const $ = id => document.getElementById(id);
+const fmt = n => n>=100 ? n.toFixed(1) : (n>=1 ? n.toFixed(2) : n.toFixed(3));
+const gb = b => b / (1024**3);
+const bn = n => n>=1e9 ? (n/1e9).toFixed(2)+'B' : (n>=1e6 ? (n/1e6).toFixed(1)+'M' : (n/1e3).toFixed(0)+'K');
+function parseRatios(str){
+  return str.trim().split(/[\s,]+/).map(Number).filter(v=>!isNaN(v))
+    .map(r => r<=1 ? {r,mode:'swa'} : (r===4 ? {r,mode:'idx'} : {r,mode:'comp'}));
+}
+const coff = r => 1 + (r===4 ? 1 : 0);
+function readCfg(){
+  const m = MODELS[$('modelSelect').value];
+  const c = Object.assign({}, m);
+  ['worldInput','capacityGB','npusPerNode','nnodes','tp','pp','vpp','ep','cp','layers',
+   'mtpLayers','hcclMB','optTimes','seq','mb','gbs','actFactor']
+    .forEach(k => c[k] = +$(k).value || 0);
+  c.L = Math.max(1, Math.floor(c.layers));
+  c.mtpL = Math.max(0, Math.floor(c.mtpLayers));
+  Object.assign(c, FIXED_RESERVE_GIB);
+  c.E = +$('experts').value || m.E;
+  c.optB = +$('opt').value;
+  c.swapOpt  = $('swapOpt').classList.contains('on');
+  c.moeZero  = $('moeZero').value;
+  c.recomp   = $('recomp').classList.contains('on');
+  c.selectiveRecomp = $('selectiveRecomp').classList.contains('on');
+  c.gradReduceBf16 = $('gradReduceBf16').classList.contains('on');
+  c.world = c.worldInput;
+  c.dp = c.world / Math.max(1, c.tp * c.pp * c.cp);
+  c.dpOk = Number.isInteger(c.dp) && c.dp >= 1;
+  const dp_tp_cp = c.dp * c.tp * c.cp;
+  c.epOk = c.dpOk && c.ep >= 1 && (dp_tp_cp % c.ep === 0);
+  c.dpTpCpVal = dp_tp_cp;
+  c.denseShard = Math.max(1, c.dp * c.cp);
+  c.expertShard = Math.max(1, dp_tp_cp / Math.max(1, c.ep));
+  const presetRatios = parseRatios(m.ratios);
+  c.ratiosArr = Array.from({length:c.L}, (_, i) =>
+    presetRatios[Math.min(i, presetRatios.length - 1)]);
+  return c;
+}
+function attnParams(c){
+  const {H,heads,qkHd,qLora,oLora,oG} = c;
+  const headOut = heads*qkHd, oIn = headOut/oG;
+  return {
+    linear_q: H*qLora, wq_b: qLora*headOut, linear_kv: H*qkHd,
+    wo_a: oIn*(oG*oLora), wo_b: (oG*oLora)*H, norms: qLora+qkHd, sink: heads
+  };
+}
+function compParams(c, r, hd){
+  const k = coff(r);
+  return { total: 2*c.H*k*hd + r*k*hd + hd, ape: r*k*hd, norm: hd };
+}
+function idxParams(c, r){
+  const ic = compParams(c, r, c.idxD);
+  return { wq_b: c.qLora*c.idxH*c.idxD, icompressor: ic.total, wproj: c.H*c.idxH,
+           total: c.qLora*c.idxH*c.idxD + ic.total + c.H*c.idxH };
+}
+function mhcParams(c){
+  const mix = (2+c.hcMult)*c.hcMult;
+  const one = c.hcMult*c.H*mix + mix + 3;
+  return {one, layer: 2*one};
+}
+function layerParams(c, mode, r){
+  const a = attnParams(c);
+  const attn = a.linear_q+a.wq_b+a.linear_kv+a.wo_a+a.wo_b+a.norms+a.sink;
+  const comp = mode!=='swa' ? compParams(c,r,c.qkHd).total : 0;
+  const idx  = mode==='idx' ? idxParams(c,r).total : 0;
+  const moe  = c.E*3*c.H*c.ffn;
+  const shared = 3*c.H*c.sffn;
+  const router = c.E*c.H;
+  const mhc = mhcParams(c).layer;
+  // LinearNoTP: q/kv、DSA、mHC；Column/RowParallel: q-up、o-proj、shared expert。
+  // Compressor 的 wkv/wgate/ape 在实现中显式使用 FP32。
+  const idxP = mode==='idx' ? idxParams(c,r) : {wq_b:0,icompressor:0,wproj:0};
+  const cls = {
+    repl16: a.linear_q+a.linear_kv+a.norms + idxP.wq_b+idxP.wproj + router+mhc,
+    tp16: a.wq_b+a.wo_a+a.wo_b+shared,
+    repl32: a.sink+comp+idxP.icompressor,
+    tp32: 0,
+    expert16: moe
+  };
+  return {attn:a, comp, idx, moe, shared, router, mhc, cls,
+          total: attn+comp+idx+moe+shared+router+mhc};
+}
+function computeParams(c){
+  const modes = c.ratiosArr;
+  const per = modes.map(m => layerParams(c, m.mode, m.r));
+  const stat = {swa:0, idx:0, comp:0};
+  modes.forEach(m => stat[m.mode]++);
+  let attn=0, comp=0, idx=0, moe=0, shared=0, router=0, mhc=0;
+  per.forEach(p=>{
+    const a = p.attn; attn += a.linear_q+a.wq_b+a.linear_kv+a.wo_a+a.wo_b+a.norms+a.sink;
+    comp += p.comp; idx += p.idx; moe += p.moe; shared += p.shared; router += p.router; mhc += p.mhc;
+  });
+  const embed = c.V*c.H, lmHead = c.V*c.H;
+  // DeepSeek4MTPSelfAttention 强制 NO_COMPRESS，不实例化 compressor/indexer。
+  const mtpBase = layerParams(c,'swa',1);
+  const mtpExtra = 2*c.H*c.H + 3*c.H + c.hcMult*c.hcMult*c.H;
+  const mtp = c.mtpL*(mtpBase.total + mtpExtra);
+  const N_calc = embed + lmHead + (attn+comp+idx+moe+shared+router+mhc) + mtp;
+  const nExpert = (c.L + c.mtpL)*c.E*3*c.H*c.ffn;
+  return {stat, embed, lmHead, attn, comp, idx, moe, shared, router, mhc, mtp,
+          N_calc, nExpert, nDense: N_calc - nExpert, per, mtpBase, mtpExtra};
+}
+function addClass(dst, cls, scale=1){
+  ['repl16','tp16','repl32','tp32','expert16'].forEach(k=>dst[k]+=cls[k]*scale);
+}
+function buildPPAverage(c,P){
+  const avg={repl16:0,tp16:0,repl32:0,tp32:0,expert16:0};
+  P.per.forEach(layer=>addClass(avg,layer.cls));
+  addClass(avg,P.mtpBase.cls,c.mtpL);
+  avg.tp16 += P.embed+P.lmHead+P.mtpExtra*c.mtpL;
+  const pp=Math.max(1,c.pp);
+  ['repl16','tp16','repl32','tp32','expert16'].forEach(k=>avg[k]/=pp);
+  avg.localLayers=(c.L+c.mtpL)/pp;
+  return avg;
+}
+function computeStage(c,s){
+  const tp=Math.max(1,c.tp), ep=Math.max(1,c.ep);
+  const local16=s.repl16+s.tp16/tp+s.expert16/ep;
+  const local32=s.repl32+s.tp32/tp;
+  const dense16=s.repl16+s.tp16/tp;
+  const dense32=s.repl32+s.tp32/tp;
+  const expert16=s.expert16/ep;
+  const weightGB=gb(local16*2+local32*4);
+  const gradByte=c.gradReduceBf16?2:4;
+  const gradGB=gb((local16+local32)*gradByte);
+  // FP32原生参数没有额外master副本，只保留一阶/二阶状态。
+  const fp32OptB=Math.max(4,c.optB-4);
+  const denseOptBytes=(dense16*c.optB+dense32*fp32OptB)/c.denseShard;
+  const expertOptBytes=expert16*c.optB/c.expertShard;
+  const optFullGB=gb(denseOptBytes+expertOptBytes);
+  const swapTimes=Math.max(1,c.optTimes);
+  // MindSpeed按optimizer group设置目标批次，但不会继续拆分单个参数tensor。
+  const denseSwapTargetGB=gb(denseOptBytes/swapTimes);
+  const expertSwapTargetGB=gb(expertOptBytes/swapTimes);
+  const denseAtomic16=Math.max(
+    c.V*c.H/tp,
+    c.H*c.qLora,
+    c.qLora*c.heads*c.qkHd/tp,
+    c.H*c.qkHd,
+    c.heads*c.qkHd*c.oLora/tp,
+    c.oG*c.oLora*c.H/tp,
+    2*c.H*c.sffn/tp,
+    c.E*c.H
+  )/c.denseShard;
+  const denseAtomicOptGB=gb(denseAtomic16*c.optB);
+  // Grouped expert weight1是最大expert参数tensor，weight2只有其一半。
+  const localExperts=c.E/ep;
+  const expertAtomic16=localExperts*c.H*2*c.ffn/c.expertShard;
+  const expertAtomicOptGB=gb(expertAtomic16*c.optB);
+  const optTargetGB=Math.max(denseSwapTargetGB,expertSwapTargetGB);
+  const optAtomicGB=Math.max(denseAtomicOptGB,expertAtomicOptGB);
+  // swap 换入工作集：按目标批次逐 tensor 换入、处理完立即换出，但不拆分单个 tensor，
+  // 故 NPU 瞬态 = max(目标批次, 最大原子 tensor 的 3 份 fp32 状态)。
+  const swapChunkGB=Math.min(optFullGB,Math.max(optTargetGB,optAtomicGB));
+  // swap 开启时 optimizer state（fp32 参数 + 一阶/二阶）整体常驻 Host（device 侧 storage
+  // resize 到 0），NPU 常驻为 0，仅换入时出现工作集；关闭时完整驻留 NPU。
+  // Host 实测（c1 41494 MB / c2 41654 MB）= 12B×(2×dense shard + expert shard)：
+  // chained 优化器中 expert 子优化器重复持有 dense shard 的 cpu 状态（其 swap 打印的
+  // numel 即 dense+expert 之和）。
+  const optMemGB=c.swapOpt?0:optFullGB;
+  const optHostGB=c.swapOpt?optFullGB+gb(denseOptBytes):0;
+  const residentFrac=optFullGB&&!c.swapOpt?1:0;
+
+  const T=c.seq*c.mb/Math.max(1,c.cp);
+  const microBatches=Math.max(1,Math.ceil(c.gbs/Math.max(1,c.mb*c.dp)));
+  const inFlight=Math.max(1,Math.min(microBatches,Math.max(1,c.pp)));
+  const localLayers=s.localLayers;
+  // swap-layer-input不纳入当前实验校准口径。
+  const checkpointCount=localLayers*inFlight;
+  // sequence-parallel切TP；mHC残差在层间保持hc_mult条hidden stream。
+  const checkpointGB=gb(checkpointCount*T*c.hcMult*c.H*2/Math.max(1,c.tp));
+  const attnTransient=gb(T*(c.qLora+c.heads*c.qkHd/Math.max(1,c.tp)+c.qkHd)*2);
+  const moeIntermediate=gb(T*c.topk*(2*c.H+3*c.ffn)*2);
+  let savedLayerGB=0;
+  if(!c.recomp){
+    const zeroFactor=c.moeZero==='level0'?0:(c.moeZero==='level1'?0.35:1);
+    const attnFactor=c.selectiveRecomp?0:1;
+    savedLayerGB=localLayers*(attnTransient*attnFactor+moeIntermediate*zeroFactor);
+  }
+  const transientGB=Math.max(attnTransient,moeIntermediate);
+  const factor=Math.max(1,c.actFactor);
+  // 实测修正（c1/c2 memory snapshot）：峰值时刻新增的瞬态恰为全量本地 expert bf16 参数的
+  // 一次拷贝（c1: TP1/EP8 增 6.0 GiB；c2: TP2/EP4 增 12.0 GiB，与 max_allocated−allocated
+  // 精确吻合），与 expert shard 数无关（edp=1 的 c1 同样出现），不再乘 (1-1/shard)。
+  const expertGatherGB=gb(expert16*2);
+  const transientDynGB=transientGB*factor;
+  const actEstimateGB=(checkpointGB+savedLayerGB)*factor;
+  // 前反向阶段峰值 = 已保存激活 + 当前层计算瞬态。
+  const actSideGB=actEstimateGB+transientDynGB;
+  // 各阶段瞬态不重叠（c1 peak = steady+expert暂存，无激活/换入余量），峰值取 max 而非求和。
+  const peakTransientGB=Math.max(expertGatherGB,c.swapOpt?swapChunkGB:0,actSideGB);
+  const optimizerPhaseGB=Math.max(c.swapOpt?swapChunkGB:0,expertGatherGB);
+  // 与 qwen-tools/memory/megatron.html 一致：每个通信组包含收发两份 HCCL buffer。
+  const nComm=1+(tp>1?1:0)+(c.pp>1?1:0)+(ep>1?1:0);
+  const hcclGB=nComm*c.hcclMB*2/1024;
+  const reserveGB=c.fragGB+c.ptaGB+c.osGB;
+  // 常驻（权重+梯度+优化器常驻）+ 峰值瞬态 + HCCL + 固定预留。
+  const total=weightGB+gradGB+optMemGB+peakTransientGB+hcclGB+reserveGB;
+  return Object.assign({},s,{local16,local32,dense16,dense32,expert16,weightGB,gradGB,
+    denseOptBytes,expertOptBytes,optFullGB,denseSwapTargetGB,expertSwapTargetGB,optTargetGB,
+    denseAtomicOptGB,expertAtomicOptGB,optAtomicGB,swapChunkGB,optMemGB,optHostGB,residentFrac,
+    T,microBatches,inFlight,
+    localLayers,checkpointCount,checkpointGB,attnTransient,moeIntermediate,savedLayerGB,
+    transientGB,transientDynGB,expertGatherGB,actEstimateGB,actSideGB,peakTransientGB,
+    optimizerPhaseGB,nComm,hcclGB,reserveGB,total});
+}
+function computeTrain(c,P){
+  const avg=computeStage(c,buildPPAverage(c,P));
+  return Object.assign({},avg,{
+    perDense:avg.dense16+avg.dense32,perExpert:avg.expert16,
+    perCard:avg.local16+avg.local32,statGB:avg.weightGB+avg.optMemGB});
+}
+function kpis(items){
+  return items.map(k=>`<div class="kpi"><div class="v" style="color:${k.c||'var(--tx)'}">${k.v}</div><div class="l">${k.l}</div>${k.s?`<div class="s">${k.s}</div>`:''}</div>`).join('');
+}
+function renderBar(el, leg, parts){
+  const sum = parts.reduce((s,p)=>s+p.v,0) || 1;
+  $(el).innerHTML = parts.map(p=>`<div style="width:${(p.v/sum*100).toFixed(2)}%;background:${p.c}" title="${p.n}: ${fmt(p.v)} GB"></div>`).join('');
+  $(leg).innerHTML = parts.map(p=>`<span><i style="background:${p.c}"></i>${p.n} ${fmt(p.v)} GB</span>`).join('');
+}
+const mapMem = value => `${value.toFixed(3)} GiB`;
+const mapNum = value => Math.round(value).toLocaleString('en-US');
+function mapLeaf(title, formula, value){
+  return `<div class="leaf"><div>${title}<div class="fml">${formula}</div></div><div class="sv">${value}</div></div>`;
+}
+function mapBranch(title, formula, value, inner){
+  return `<details><summary><div class="sum"><div class="nm">${title}${formula?`<div class="fml">${formula}</div>`:''}</div><div class="sv">${value}</div></div></summary><div class="kids">${inner}</div></details>`;
+}
+function mapRow(title, formula, value){
+  return `<li><div>${title}<div class="fml">${formula}</div></div><div class="sv">${value}</div></li>`;
+}
+function partBlock(name, color, value, equation, inner=''){
+  return `<div class="part"><div class="part-h"><div><b style="background:${color}"></b>${name}</div><div class="g">${mapMem(value)}</div></div><div class="eq">${equation}</div>${inner}</div>`;
+}
+function renderSpec(c, P){
+  const s = P.stat;
+  const rows = [
+    ['hidden_size (H)', c.H],
+    ['decoder 层数 / MTP', `${c.L} + ${c.mtpL}`],
+    ['词表', c.V],
+    ['注意力头 / qk_head_dim', `${c.heads} / ${c.qkHd}`],
+    ['q_lora / qk_head_dim / o_lora', `${c.qLora} / ${c.qkHd} / ${c.oLora}`],
+    ['o_groups', c.oG],
+    ['专家数 / topk', `${c.E} / ${c.topk}`],
+    ['专家 FFN / 共享专家 FFN', `${c.ffn} / ${c.sffn}`],
+    ['hc_mult / indexer', `${c.hcMult} / ${c.idxH}×${c.idxD}`],
+    ['层排布 (compress_ratios)', `${s.swa||0}×SWA + ${s.idx||0}×c4a + ${s.comp||0}×c128a`],
+    ['总参数（官方标称）', bn(c.real_total_params_b*1e9)],
+  ];
+  $('specTable').innerHTML = rows.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+  $('mtpLayers').value=c.mtpL;
+  $('dpSummary').textContent=`DP_dense = ${c.dpOk?fmt(c.dp):'配置无效'} · DP_expert = ${c.epOk?fmt(c.expertShard):'配置无效'}`;
+}
+function renderTrain(c, P, M){
+  const margin=c.capacityGB-M.total;
+  $('estimatedTotal').textContent=`${M.total.toFixed(3)} GiB`;
+  $('capacityMargin').textContent=`相对单卡 ${fmt(c.capacityGB)} GiB · ${margin>=0?'余量':'超出'} ${Math.abs(margin).toFixed(3)} GiB`;
+  $('capacityMargin').className=`margin ${margin>=0?'good':'bad'}`;
+  const optName=c.swapOpt?`优化器（Host ${M.optHostGB.toFixed(1)} GiB）`:'优化器';
+  const parts=[
+    {n:'权重',v:M.weightGB,c:'#0969da'},
+    {n:'梯度',v:M.gradGB,c:'#8250df'},
+    {n:optName,v:M.optMemGB,c:'#1f883d'},
+    {n:'峰值瞬态',v:M.peakTransientGB,c:'#d1242f'},
+    {n:'HCCL',v:M.hcclGB,c:'#bf3989'},
+    {n:'内存碎片',v:c.fragGB,c:'#57606a'},
+    {n:'PTA',v:c.ptaGB,c:'#6e7781'},
+    {n:'Device OS',v:c.osGB,c:'#8c959f'}
+  ];
+  $('trainKpis').innerHTML=parts.map(p=>`<div class="metric">
+    <div class="name">${p.n}</div><div class="value">${p.v.toFixed(3)} GiB</div>
+    <div class="pct">${M.total?((p.v/M.total)*100).toFixed(1):'0.0'}% of total</div></div>`).join('');
+  renderBar('trainBar','trainLegend',parts);
+  const gradF = c.gradReduceBf16 ? '2B bf16' : '4B fp32';
+  const weightEq=`BF16 × 2 + FP32 × 4 = ${mapNum(M.local16)} × 2 + ${mapNum(M.local32)} × 4 / 1024³ = ${mapMem(M.weightGB)}`;
+  const weightTree=`<div class="tree">${mapBranch(
+    '本 rank 参数',
+    '复制参数 + TP参数/TP + 专家参数/EP',
+    mapNum(M.local16+M.local32),
+    mapLeaf('Dense BF16/FP32', `TP=${c.tp}，PP均值=${fmt(M.localLayers)}层`, mapNum(M.dense16+M.dense32))
+      +mapLeaf('Expert BF16', `EP=${c.ep}`, mapNum(M.expert16))
+  )}</div>`;
+  const optEq=c.swapOpt
+    ? `optimizer state 常驻 Host = ${mapMem(M.optHostGB)}；NPU 仅换入工作集 max(${M.optTargetGB.toFixed(3)}, ${M.optAtomicGB.toFixed(3)}) = ${mapMem(M.swapChunkGB)}`
+    : `完整 optimizer state = ${mapMem(M.optFullGB)}`;
+  const optTree=`<div class="tree">${mapBranch(
+    '分布式优化器',
+    c.swapOpt?'swap：NPU 常驻 0，optimizer state 在 Host':'完整 optimizer state 驻留 NPU',
+    mapMem(M.optMemGB),
+    `<ul class="sub">${mapRow('dense shard', `optimizer bytes / ${c.denseShard}`, mapMem(gb(M.denseOptBytes)))}`
+      +mapRow('expert shard', `optimizer bytes / ${c.expertShard}（edp）`, mapMem(gb(M.expertOptBytes)))
+      +(c.swapOpt
+        ? mapRow('Host 常驻', 'dense + expert shard × 12B', mapMem(M.optHostGB))
+          +mapRow('NPU 换入工作集', `max(目标批次, 原子 tensor)，times=${Math.max(1,c.optTimes)}，不拆单 tensor`, mapMem(M.swapChunkGB))
+        : '')
+      +'</ul>'
+  )}</div>`;
+  const gradEq=`N_rank × ${c.gradReduceBf16?2:4} = ${mapNum(M.local16+M.local32)} × ${c.gradReduceBf16?2:4} / 1024³ = ${mapMem(M.gradGB)}`;
+  const peakEq=`max(expert 暂存 ${M.expertGatherGB.toFixed(3)}${c.swapOpt?`, 换入 ${M.swapChunkGB.toFixed(3)}`:''}, 前反向 ${M.actSideGB.toFixed(3)}) = ${mapMem(M.peakTransientGB)}`;
+  const peakTree=`<div class="tree">${mapBranch(
+    '峰值瞬态（各阶段取 max）',
+    'expert 暂存 / 优化器换入 / 前反向不同时出现',
+    mapMem(M.peakTransientGB),
+    mapLeaf('Expert 全量暂存', '本地 expert bf16 × 2B（c1/c2 实测峰值瞬态）', mapMem(M.expertGatherGB))
+      +(c.swapOpt?mapLeaf('优化器换入工作集', `times=${Math.max(1,c.optTimes)}，不拆单 tensor`, mapMem(M.swapChunkGB)):'')
+      +mapLeaf('前反向阶段', `激活 ${M.actEstimateGB.toFixed(3)} + 计算瞬态 ${M.transientDynGB.toFixed(3)}`, mapMem(M.actSideGB))
+      +mapLeaf('Attention 瞬态', `T=${mapNum(M.T)}`, mapMem(M.attnTransient))
+      +mapLeaf('MoE 瞬态', `topk=${c.topk}`, mapMem(M.moeIntermediate))
+      +mapLeaf('激活保存', `checkpoint ${M.checkpointGB.toFixed(3)} + 未重算层 ${M.savedLayerGB.toFixed(3)}`, mapMem(M.actEstimateGB))
+  )}</div>`;
+  const hcclEq=`n_comm × BUFFSIZE × 2 = ${M.nComm} × ${c.hcclMB} × 2 = ${mapNum(M.nComm*c.hcclMB*2)} MB = ${mapMem(M.hcclGB)}`;
+  $('trainTree').innerHTML=[
+    partBlock('权重','#0969da',M.weightGB,weightEq,weightTree),
+    partBlock('梯度','#8250df',M.gradGB,gradEq,''),
+    partBlock(optName,'#1f883d',M.optMemGB,optEq,optTree),
+    partBlock('峰值瞬态','#d1242f',M.peakTransientGB,peakEq,peakTree),
+    partBlock('HCCL','#bf3989',M.hcclGB,hcclEq,''),
+    partBlock('内存碎片','#57606a',c.fragGB,'1 GiB',''),
+    partBlock('PTA','#6e7781',c.ptaGB,'1 GiB',''),
+    partBlock('Device OS','#8c959f',c.osGB,'3.5 GiB','')
+  ].join('');
+}
+function renderAll(){
+  const c = readCfg();
+  const P = computeParams(c);
+  const M = computeTrain(c, P);
+  renderSpec(c, P);
+  renderTrain(c, P, M);
+}
+
+// ====================== Shell脚本解析逻辑（增强：支持shell裸变量赋值 TP=2） ======================
+function setParseMsg(text, isOk){
+  const el = $('parseMsg');
+  el.textContent = text;
+  el.className = 'parse-msg ' + (isOk ? 'msg-ok' : 'msg-err');
+}
+
+/**
+ * 解析shell脚本文本，提取参数，回填页面表单
+ * 增强：解析脚本头部裸变量赋值 NPUS_PER_NODE=16; TP=2; SEQ_LEN=4096; MBS=1
+ */
+function parseShellScript(text){
+  const res = {
+    tp:null, pp:null, ep:null, cp:null, vpp:null,
+    npusPerNode:null, nnodes:null,
+    hiddenSize:null, numLayers:null, mtpLayers:null, numExperts:null, modelPreset:null,
+    swapOptimizer:null, swapOptimizerTimes:null,
+    fullRecompute:null, selectiveRecompute:null, moeZeroMemory:null, gradReduceBf16:null,
+    seqLen:null, microBatch:null, globalBatch:null,
+    hcclBuffSizeMB:null,
+    optimizer:null
+  };
+
+  // 去除注释
+  const clean = text.replace(/^\s*#.*$/gm,'');
+
+  // -------- 新增：解析shell裸变量赋值 VAR=number --------
+  {
+    const shellVarRe = /^\s*(NPUS_PER_NODE|NNODES|TP|PP|VPP|EP|CP|SEQ_LEN|MBS|GBS|NUM_LAYERS|EXPERTS)\s*=\s*(\d+)/gm;
+    let m;
+    while((m = shellVarRe.exec(clean))!==null){
+      const name = m[1];
+      const val = parseInt(m[2],10);
+      switch(name){
+        case 'NPUS_PER_NODE': res.npusPerNode = val; break;
+        case 'NNODES': res.nnodes = val; break;
+        case 'TP': res.tp = val; break;
+        case 'PP': res.pp = val; break;
+        case 'VPP': res.vpp = val; break;
+        case 'EP': res.ep = val; break;
+        case 'CP': res.cp = val; break;
+        case 'SEQ_LEN': res.seqLen = val; break;
+        case 'MBS': res.microBatch = val; break;
+        case 'GBS': res.globalBatch = val; break;
+        case 'NUM_LAYERS': res.numLayers = val; break;
+        case 'EXPERTS': res.numExperts = val; break;
+      }
+    }
+  }
+  // 1. --xxx=value / --xxx value 命令行参数
+  {
+    let m;
+    const reLong = /--(tensor-model-parallel-size|tensor-parallel-size|tp)(?:\s*=\s*|\s+)(\d+)/g;
+    while((m = reLong.exec(clean))!==null){ res.tp = parseInt(m[2],10); }
+
+    const rePP = /--(pipeline-model-parallel-size|pipeline-parallel-size|pp)(?:\s*=\s*|\s+)(\d+)/g;
+    while((m = rePP.exec(clean))!==null){ res.pp = parseInt(m[2],10); }
+
+    const reEP = /--(expert-model-parallel-size|expert-parallel-size|ep)(?:\s*=\s*|\s+)(\d+)/g;
+    while((m = reEP.exec(clean))!==null){ res.ep = parseInt(m[2],10); }
+
+    const reCP = /--(context-parallel-size|context-model-parallel-size|cp)(?:\s*=\s*|\s+)(\d+)/g;
+    while((m = reCP.exec(clean))!==null){ res.cp = parseInt(m[2],10); }
+
+    const reVPP = /--(vpp|num-layers-per-virtual-pipeline-stage)(?:\s*=\s*|\s+)(\d+)/g;
+    while((m = reVPP.exec(clean))!==null){ res.vpp = parseInt(m[2],10); }
+
+    const reSwapOptTimes = /--swap-optimizer-times(?:\s*=\s*|\s+)(\d+)/g;
+    while((m = reSwapOptTimes.exec(clean))!==null){ res.swapOptimizerTimes = parseInt(m[1],10); }
+
+    const reSeq = /--seq(?:_|-)length(?:\s*=\s*|\s+)(\d+)/g;
+    while((m = reSeq.exec(clean))!==null){ res.seqLen = parseInt(m[1],10); }
+
+    const reMb = /--micro-batch-size(?:\s*=\s*|\s+)(\d+)/g;
+    while((m = reMb.exec(clean))!==null){ res.microBatch = parseInt(m[1],10); }
+
+    const reGb = /--global-batch-size(?:\s*=\s*|\s+)(\d+)/g;
+    while((m = reGb.exec(clean))!==null){ res.globalBatch = parseInt(m[1],10); }
+
+    const reHidden = /--hidden-size(?:\s*=\s*|\s+)(\d+)/g;
+    while((m = reHidden.exec(clean))!==null){ res.hiddenSize = parseInt(m[1],10); }
+
+    const reLayers = /--num-layers(?:\s*=\s*|\s+)(\d+)/g;
+    while((m = reLayers.exec(clean))!==null){ res.numLayers = parseInt(m[1],10); }
+
+    const reMtpLayers = /--mtp-num-layers(?:\s*=\s*|\s+)(\d+)/g;
+    while((m = reMtpLayers.exec(clean))!==null){ res.mtpLayers = parseInt(m[1],10); }
+
+    const reExperts = /--num-experts(?:\s*=\s*|\s+)(?:\$\{?EXPERTS\}?|(\d+))/g;
+    while((m = reExperts.exec(clean))!==null){
+      if(m[1]) res.numExperts = parseInt(m[1],10);
+    }
+
+    // moe‑zero‑memory level0 / level1 / disable
+    const reMoeZero = /--moe-zero-memory\s+(\w+)/g;
+    while((m = reMoeZero.exec(clean))!==null){ res.moeZeroMemory = m[1]; }
+  }
+
+  // flag开关：存在该参数即开启
+  res.swapOptimizer = /--swap-optimizer\b/.test(clean);
+  res.fullRecompute = /--recompute-granularity(?:\s*=\s*|\s+)full\b/.test(clean);
+  res.selectiveRecompute = /--recompute-activations\b|--recompute-csa-attention\b|--recompute-activation-function\b/.test(clean);
+  res.gradReduceBf16 = /--grad-reduce-in-bf16\b/.test(clean);
+
+  // 环境变量 HCCL_BUFFSIZE=xxx
+  {
+    const envRe = /HCCL_BUFFSIZE\s*=\s*(\d+)/g;
+    let m;
+    while((m = envRe.exec(clean))!==null){ res.hcclBuffSizeMB = parseInt(m[1],10); }
+  }
+
+  // torchrun 启动参数 --nproc_per_node --nnodes
+  {
+    const nprocRe = /--nproc_per_node(?:\s*=\s*|\s+)(\d+)/g;
+    let m;
+    while((m = nprocRe.exec(clean))!==null){ res.npusPerNode = parseInt(m[1],10); }
+    const nnodesRe = /--nnodes(?:\s*=\s*|\s+)(\d+)/g;
+    while((m = nnodesRe.exec(clean))!==null){ res.nnodes = parseInt(m[1],10); }
+  }
+
+  // 优化器识别
+  if(/--optimizer(?:\s*=\s*|\s+)muon/i.test(clean)){
+    res.optimizer = 8;
+  }else if(/--optimizer(?:\s*=\s*|\s+)adamw/i.test(clean)){
+    res.optimizer =12;
+  }
+
+  // 当前仓库的 Pro 脚本使用 H=7168 / 384 experts，Flash 使用 H=4096 / 256 experts。
+  if(res.hiddenSize === 7168 || res.numExperts === 384 || res.numLayers >= 60){
+    res.modelPreset = 'v41';
+  }else if(res.hiddenSize === 4096 || res.numExperts === 256 || res.numLayers === 43){
+    res.modelPreset = 'v4';
+  }
+
+  return res;
+}
+
+/** 将解析结果回填DOM */
+function applyParsedResult(parsed){
+  const p = parsed;
+  if(p.modelPreset){
+    $('modelSelect').value=p.modelPreset;
+  }
+  // 数字输入框
+  if(p.tp!==null) $('tp').value = p.tp;
+  if(p.pp!==null) $('pp').value = p.pp;
+  if(p.ep!==null) $('ep').value = p.ep;
+  if(p.cp!==null) $('cp').value = p.cp;
+  if(p.vpp!==null) $('vpp').value = p.vpp;
+  if(p.npusPerNode!==null) $('npusPerNode').value = p.npusPerNode;
+  if(p.nnodes!==null) $('nnodes').value = p.nnodes;
+  if(p.npusPerNode!==null || p.nnodes!==null){
+    $('worldInput').value=(+$('npusPerNode').value||1)*(+$('nnodes').value||1);
+  }
+  if(p.swapOptimizerTimes!==null) $('optTimes').value = p.swapOptimizerTimes;
+  if(p.seqLen!==null) $('seq').value = p.seqLen;
+  if(p.microBatch!==null) $('mb').value = p.microBatch;
+  if(p.globalBatch!==null) $('gbs').value = p.globalBatch;
+  if(p.numLayers!==null) $('layers').value = p.numLayers;
+  if(p.mtpLayers!==null) $('mtpLayers').value = p.mtpLayers;
+  if(p.numExperts!==null) $('experts').value = p.numExperts;
+  if(p.hcclBuffSizeMB!==null) $('hcclMB').value = p.hcclBuffSizeMB;
+  if(p.optimizer!==null) $('opt').value = p.optimizer;
+
+  // 开关class on
+  function setSwitch(elId, boolVal){
+    const el = $(elId);
+    if(boolVal===true) el.classList.add('on');
+    else if(boolVal===false) el.classList.remove('on');
+  }
+  setSwitch('swapOpt', p.swapOptimizer);
+  setSwitch('recomp', p.fullRecompute);
+  setSwitch('selectiveRecomp', p.selectiveRecompute);
+  setSwitch('gradReduceBf16', p.gradReduceBf16);
+
+  // select moe‑zero‑memory
+  if(p.moeZeroMemory){
+    const sel = $('moeZero');
+    const opt = Array.from(sel.options).find(o=>o.value === p.moeZeroMemory);
+    if(opt) sel.value = p.moeZeroMemory;
+  }
+}
+
+// 文件上传读取逻辑
+$('parseShellBtn').onclick = async function(){
+  const fileInput = $('shellFileInput');
+  if(!fileInput.files || fileInput.files.length===0){
+    setParseMsg('请先选择本地 .sh 脚本文件', false);
+    return;
+  }
+  const f = fileInput.files[0];
+  if(!f.name.endsWith('.sh')){
+    setParseMsg('仅支持 .sh 后缀shell脚本文件', false);
+    return;
+  }
+  try{
+    const text = await f.text();
+    const parsed = parseShellScript(text);
+    applyParsedResult(parsed);
+    setParseMsg(`✅已解析文件：${f.name}`, true);
+    renderAll();
+  }catch(e){
+    setParseMsg('❌读取/解析异常：'+e.message, false);
+    console.error(e);
+  }
+};
+// ====================== 解析模块结束 ======================
+
+$('modelSelect').onchange=()=>{
+  const m=MODELS[$('modelSelect').value];
+  $('experts').value=m.E;
+  $('gbs').value=m.gbs;
+  $('layers').value=m.L;
+  $('mtpLayers').value=m.mtpL;
+  renderAll();
+};
+document.querySelectorAll('.sw').forEach(s=>s.onclick=()=>{
+  s.classList.toggle('on');
+  renderAll();
+});
+['worldInput','capacityGB','npusPerNode','nnodes','tp','pp','vpp','ep','cp','layers',
+ 'mtpLayers','experts','hcclMB','optTimes','seq','mb','gbs','actFactor',
+ 'opt','moeZero']
+.forEach(k=>{ const el=$(k); if(el){ el.addEventListener('input',renderAll); el.addEventListener('change',renderAll);} });
+$('npusPerNode').addEventListener('change',()=>{
+  $('worldInput').value=(+$('npusPerNode').value||1)*(+$('nnodes').value||1);
+  renderAll();
+});
+$('nnodes').addEventListener('change',()=>{
+  $('worldInput').value=(+$('npusPerNode').value||1)*(+$('nnodes').value||1);
+  renderAll();
+});
+renderAll();
+</script>
+</body>
+</html>
