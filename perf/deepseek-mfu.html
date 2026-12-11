@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light" />
+  <title>DeepSeek 训练 MFU 计算</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: light only;
+      --bg: #eaf1ed;
+      --card: rgba(255, 255, 255, 0.82);
+      --line: #d3e0d8;
+      --text: #15241e;
+      --muted: #5e7068;
+      --accent: #1f6b56;
+      --ok: #0f7a45;
+      --bad: #c43d3d;
+      --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+      --sans: Inter, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --shadow: 0 10px 30px rgba(21, 36, 30, 0.06);
+      --c-a: #d4a017;
+    }
+    * { box-sizing: border-box; }
+    html { min-height: 100%; background: #dfeae4; }
+    body {
+      margin: 0; min-height: 100%; color: var(--text);
+      font: 16px/1.55 var(--sans);
+      background:
+        radial-gradient(920px 460px at 8% -12%, rgba(47, 140, 110, 0.22), transparent 58%),
+        radial-gradient(720px 420px at 96% 4%, rgba(59, 91, 204, 0.12), transparent 52%),
+        linear-gradient(168deg, #e7f2ec 0%, #eef3f6 46%, #f4efe6 100%);
+    }
+    header {
+      background: rgba(255, 255, 255, 0.58);
+      backdrop-filter: blur(18px);
+      border-bottom: 1px solid rgba(211, 224, 216, 0.85);
+    }
+    .header-inner {
+      max-width: 1280px; margin: 0 auto; padding: 18px 22px 20px;
+    }
+    .header-row {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+    }
+    header h1 {
+      margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.04em; line-height: 1.15;
+    }
+    .top-actions { display: flex; flex-wrap: wrap; gap: 8px; flex-shrink: 0; padding-top: 8px; }
+    .app {
+      display: grid; grid-template-columns: 520px minmax(0, 1fr); gap: 18px;
+      max-width: 1280px; margin: 0 auto; padding: 20px 22px 56px; align-items: start;
+    }
+    .side, .main { display: grid; gap: 14px; }
+    .side {
+      position: sticky; top: 14px;
+      max-height: calc(100vh - 28px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding-right: 2px;
+      scrollbar-width: thin;
+    }
+    .side::-webkit-scrollbar { width: 6px; }
+    .side::-webkit-scrollbar-thumb { background: #c9d6cf; border-radius: 99px; }
+    .side::-webkit-scrollbar-track { background: transparent; }
+    .card {
+      background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+      padding: 18px 18px 16px; box-shadow: var(--shadow); backdrop-filter: blur(10px);
+    }
+    .kicker {
+      margin: 0 0 12px; font: 600 11px/1 var(--mono); letter-spacing: .18em;
+      text-transform: uppercase; color: var(--accent);
+    }
+    h3.sec { margin: 0 0 12px; font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button {
+      border: 1px solid var(--line); background: #fff; color: var(--text);
+      border-radius: 10px; padding: 8px 14px; cursor: pointer; font: 600 14px var(--sans);
+    }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.primary:hover { opacity: .92; }
+    .fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px 14px; }
+    label.f { font-size: 12.5px; font-weight: 600; color: var(--muted); display: flex; flex-direction: column; gap: 6px; }
+    .lhead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px; }
+    .lhead .sym { font: 500 11px var(--mono); color: #8a9a92; }
+    input[type=number], select {
+      width: 100%; height: 36px; font: 500 13px/1.2 var(--mono); padding: 6px 10px;
+      border: 1px solid var(--line); border-radius: 10px; background: rgba(255,255,255,.92); color: var(--text);
+    }
+    input:focus, select:focus {
+      outline: none; border-color: #5ea089;
+      box-shadow: 0 0 0 3px rgba(31, 107, 86, 0.14);
+    }
+    input.invalid { border-color: var(--bad); background: #fdf0f0; }
+    .muted { color: var(--muted); font-size: 13px; }
+    .hero .lab {
+      font: 600 12px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--muted);
+    }
+    .hero .num {
+      font: 700 56px/1.05 var(--mono); letter-spacing: -0.05em; margin: 10px 0 6px;
+    }
+    .hero .num span { font-size: 20px; font-weight: 500; color: var(--muted); margin-left: 8px; }
+    .blocks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .blk {
+      border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px;
+      background: linear-gradient(180deg, rgba(255,255,255,.9), rgba(247,251,249,.75));
+    }
+    .blk .n { font: 600 12px/1.3 var(--sans); color: var(--muted); }
+    .blk .v { font: 650 18px/1.2 var(--mono); margin-top: 6px; }
+    .blk .p { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .bar { height: 14px; background: #e3ece7; border-radius: 99px; overflow: hidden; display: flex; margin: 6px 0 10px; }
+    .bar > i { display: block; height: 100%; }
+    @media (max-width: 980px) {
+      .app { grid-template-columns: 1fr; }
+      .side {
+        position: static; max-height: none; overflow: visible;
+        padding-right: 0; overscroll-behavior: auto;
+      }
+      .blocks { grid-template-columns: 1fr 1fr; }
+      .hero .num { font-size: 40px; }
+      header h1 { font-size: 24px; }
+      .header-row { flex-direction: column; }
+    }
+    @media (max-width: 640px) {
+      .fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="header-row">
+        <div>
+          <h1>DeepSeek 训练 MFU 计算</h1>
+        </div>
+        <div class="top-actions">
+          <button id="btnReset" class="primary">恢复默认值</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="app">
+    <aside class="side">
+      <section class="card">
+        <h3 class="sec">模型结构</h3>
+        <div class="fields" id="grp-struct"></div>
+      </section>
+
+      <section class="card">
+        <h3 class="sec">训练配置</h3>
+        <div class="fields" id="grp-train"></div>
+      </section>
+
+      <section class="card">
+        <h3 class="sec">MLP · MoE 层</h3>
+        <div class="fields" id="grp-moe"></div>
+      </section>
+
+      <section class="card">
+        <h3 class="sec">MLP · dense 层</h3>
+        <div class="fields" id="grp-dense"></div>
+      </section>
+
+      <section class="card">
+        <h3 class="sec">Attention · MLA / DSA</h3>
+        <div class="fields" id="grp-attn"></div>
+      </section>
+    </aside>
+
+    <main class="main">
+      <section class="card hero">
+        <div class="lab">MFU · 模型算力利用率</div>
+        <div class="num" id="vMfu">—</div>
+        <div class="bar" id="mfuBar" style="margin-top:14px;"></div>
+        <div class="muted" id="vMfuSub"></div>
+      </section>
+
+      <section class="card">
+        <p class="kicker">Breakdown</p>
+        <div class="blocks" id="blocks"></div>
+      </section>
+    </main>
+  </div>
+
+<script>
+"use strict";
+
+/* ---------------- Excel 默认参数 ---------------- */
+var D = {
+  Ldense: 0, Lmoe: 43, Lmtp: 1, v: 129280, h: 4096,
+  s: 4096, b: 1, gbs: 1024, world: 64, cube: 432, time: 72.2, ckpt: 1,
+  fe: 2048, nShare: 1, k: 6, re: 2,
+  f: 18432, r: 2,
+  qLora: 1024, kvLora: 512, nMla: 64, oGroup: 8, oLora: 1024,
+  niHead: 64, niDim: 128, hcMult: 4, mixHc: 24,
+  c4Layer: 21, c128Layer: 20
+};
+
+var GROUPS = [
+  { host: "grp-struct", params: [
+    { k: "Ldense", name: "num_dense_layer", sym: "L_dense" },
+    { k: "Lmoe", name: "num_moe_layer", sym: "L_moe" },
+    { k: "Lmtp", name: "num_mtp_layer", sym: "L_mtp" },
+    { k: "v", name: "vocab_size", sym: "v" },
+    { k: "h", name: "hidden_size", sym: "h" }
+  ]},
+  { host: "grp-train", params: [
+    { k: "s", name: "seq_len", sym: "s" },
+    { k: "b", name: "micro_batch_size", sym: "b" },
+    { k: "gbs", name: "global_batch_size", sym: "gbs" },
+    { k: "world", name: "world_size", sym: "world" },
+    { k: "cube", name: "CUBE 峰值算力", sym: "CUBE" },
+    { k: "time", name: "单步迭代耗时", sym: "time" },
+    { k: "ckpt", name: "完全重计算", sym: "ckpt", type: "select", opts: [[0, "0 · 关闭"], [1, "1 · 开启"]] }
+  ]},
+  { host: "grp-moe", params: [
+    { k: "fe", name: "expert_hidden_size", sym: "f_e" },
+    { k: "nShare", name: "shared_expter_num", sym: "n_share" },
+    { k: "k", name: "topk_expert_num", sym: "k" },
+    { k: "re", name: "expert_up_ratio", sym: "r_e" }
+  ]},
+  { host: "grp-dense", params: [
+    { k: "f", name: "ffn_hidden_size", sym: "f" },
+    { k: "r", name: "up_ratio", sym: "r" }
+  ]},
+  { host: "grp-attn", params: [
+    { k: "qLora", name: "q_lora_rank", sym: "q_lora" },
+    { k: "kvLora", name: "head_dim", sym: "kv_lora" },
+    { k: "nMla", name: "num_head", sym: "n_mla" },
+    { k: "oGroup", name: "o_groups", sym: "o_groups" },
+    { k: "oLora", name: "o_lora_rank", sym: "o_lora" },
+    { k: "niHead", name: "index_n_heads", sym: "ni_head" },
+    { k: "niDim", name: "index_head_dim", sym: "ni_dim" },
+    { k: "hcMult", name: "hc_mult", sym: "hc_mult" },
+    { k: "mixHc", name: "mix_hc", sym: "mix_hc" },
+    { k: "c4Layer", name: "C4_layer_num", sym: "N_C4" },
+    { k: "c128Layer", name: "C128_layer_num", sym: "N_C128" }
+  ]}
+];
+
+/* ---------------- 工具函数 ---------------- */
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+function fmtFlops(v) {
+  if (!isFinite(v)) return "—";
+  var a = Math.abs(v);
+  if (a >= 1e15) return (v / 1e15).toFixed(2) + " P";
+  if (a >= 1e12) return (v / 1e12).toFixed(2) + " T";
+  if (a >= 1e9) return (v / 1e9).toFixed(2) + " G";
+  if (a >= 1e6) return (v / 1e6).toFixed(2) + " M";
+  if (a >= 1e3) return (v / 1e3).toFixed(2) + " K";
+  return String(Math.round(v * 100) / 100);
+}
+function pct(x) { return isFinite(x) ? (x * 100).toFixed(2) + "%" : "—"; }
+
+/* ---------------- 配置面板 ---------------- */
+function buildConfig() {
+  GROUPS.forEach(function (g) {
+    var html = "";
+    g.params.forEach(function (pr) {
+      var id = "inp-" + pr.k;
+      html += '<label class="f"><span class="lhead"><span>' + esc(pr.name) +
+        '</span><span class="sym">' + esc(pr.sym) + "</span></span>";
+      if (pr.type === "select") {
+        html += '<select id="' + id + '">';
+        pr.opts.forEach(function (o) {
+          html += '<option value="' + o[0] + '"' + (D[pr.k] === o[0] ? " selected" : "") + ">" + o[1] + "</option>";
+        });
+        html += "</select>";
+      } else {
+        html += '<input type="number" step="any" id="' + id + '" value="' + D[pr.k] + '">';
+      }
+      html += "</label>";
+    });
+    $(g.host).innerHTML = html;
+  });
+}
+
+function readParams() {
+  var p = {}, ok = true;
+  GROUPS.forEach(function (g) {
+    g.params.forEach(function (pr) {
+      var el = $("inp-" + pr.k);
+      var raw = el.value;
+      var val = parseFloat(raw);
+      var good = isFinite(val) && raw.trim() !== "" && (pr.k !== "b" || val > 0);
+      el.classList.toggle("invalid", !good);
+      if (!good) ok = false;
+      p[pr.k] = val;
+    });
+  });
+  p._ok = ok;
+  return p;
+}
+
+/* ---------------- 核心计算（完整复刻 Excel 公式） ---------------- */
+function compute(p) {
+  var b = p.b, s = p.s, h = p.h;
+  /* G2_ATTN 公共部分 */
+  var qLoraC = 2 * b * s * h * p.qLora;                                  /* L7  */
+  var kvHeadC = 2 * b * s * h * p.kvLora;                                /* L8  */
+  var qProjC = 2 * b * s * p.qLora * p.nMla * p.kvLora;                  /* L9  */
+  var oUpC = b * s * p.oGroup * 2 * (p.nMla * p.kvLora / p.oGroup) * p.oLora; /* O9  */
+  var oDownC = b * s * 2 * (p.oGroup * p.oLora) * h;                     /* O10 */
+
+  /* ① 无 compressor */
+  var qkt0 = b * s * p.nMla * 2 * p.kvLora * s;                         /* O7  */
+  var ktv0 = b * s * p.nMla * 2 * s * p.kvLora;                         /* O8  */
+  var N11 = qLoraC + kvHeadC + qProjC + qkt0 + ktv0 + oUpC + oDownC;    /* N11 */
+
+  /* ② compressor = 4 */
+  var qkt4 = b * s * p.nMla * 2 * p.kvLora * (s + s / 4);               /* O14 */
+  var ktv4 = b * s * p.nMla * 2 * (s + s / 4) * p.kvLora;                /* O15 */
+  var wqB4 = b * s * 2 * p.qLora * p.niHead * p.niDim;                   /* R14 */
+  var weight4 = b * s * 2 * h * p.niHead;                                /* R15 */
+  var LI4 = 2 * b * s * s * p.niHead * p.niDim;                          /* R16 */
+  var LILoss4 = b * s * p.nMla * 2 * p.kvLora * s;                       /* R17 */
+  var wgateI4 = b * s * 2 * h * 2 * p.niDim;                             /* U14 */
+  var wkvI4 = b * s * 2 * h * 2 * p.niDim;                               /* U15 */
+  var wgateA4 = b * s * 2 * h * 2 * p.kvLora;                            /* X14 */
+  var wkvA4 = b * s * 2 * h * 2 * p.kvLora;                              /* X15 */
+  var N18 = qLoraC + kvHeadC + qProjC + qkt4 + ktv4 + oUpC + oDownC +
+    wqB4 + weight4 + LI4 + LILoss4 + wgateI4 + wkvI4 + wgateA4 + wkvA4; /* N18 */
+
+  /* ③ compressor = 128 */
+  var qkt128 = b * s * p.nMla * 2 * p.kvLora * (s + s / 128);            /* O21 */
+  var ktv128 = b * s * p.nMla * 2 * (s + s / 128) * p.kvLora;            /* O22 */
+  var wqB128 = b * s * 2 * h * p.kvLora;                                 /* U21 */
+  var weight128 = b * s * 2 * h * p.kvLora;                              /* U22 */
+  var N25 = qLoraC + kvHeadC + qProjC + qkt128 + ktv128 + oUpC + oDownC +
+    wqB128 + weight128;                                                 /* N25 */
+
+  /* ④ MLP dense */
+  var dUp = 2 * b * s * h * p.f;                                         /* L30 */
+  var dGate = 2 * b * s * h * p.f * (p.r - 1);                          /* L31 */
+  var dDown = 2 * b * s * h * p.f;                                       /* L32 */
+  var K34 = dUp + dGate + dDown;                                         /* K34 */
+
+  /* ⑤ MLP MoE */
+  var mUp = 2 * b * s * h * p.fe;                                        /* O30 */
+  var mGate = 2 * b * s * h * p.fe * (p.re - 1);                        /* O31 */
+  var mDown = 2 * b * s * h * p.fe;                                      /* O32 */
+  var moeSum = mUp + mGate + mDown;
+  var N34 = moeSum * (p.nShare + p.k);                                  /* N34 */
+
+  /* ⑥ Embedding / MHC */
+  var emb = 2 * b * s * h * p.v;                                         /* U30 */
+  var attnFn = 2 * b * s * p.hcMult * h * p.mixHc;                       /* X30 */
+  var nlpFn = attnFn;                                                    /* X31 */
+  var W33 = attnFn + nlpFn;                                              /* W33 */
+
+  /* M36 总公式 */
+  var mtpLayer = emb + N11 + N34 + W33;
+  var restLayers = p.Ldense + p.Lmoe - p.c4Layer - p.c128Layer;
+  var terms = {
+    mtp: p.Lmtp * mtpLayer,
+    emb: emb,
+    moe: p.Lmoe * N34,
+    dense: p.Ldense * K34,
+    c4: p.c4Layer * N18,
+    c128: p.c128Layer * N25,
+    plain: restLayers * N11,
+    mhc: (p.Ldense + p.Lmoe) * W33
+  };
+  var inner = terms.mtp + terms.emb + terms.moe + terms.dense + terms.c4 + terms.c128 + terms.plain + terms.mhc;
+  var factor = 3 * (p.gbs / b);
+  var flopsModel = factor * inner;                                       /* M36 */
+  var tflopsModel = flopsModel / (p.world * p.time * 1e12);              /* P36 */
+  var mfu = tflopsModel / p.cube;                                        /* R36 */
+  var flopsHw = flopsModel * (1 + p.ckpt / 3);                           /* M37 */
+  var tflopsHw = flopsHw / (p.world * p.time * 1e12);                    /* P37 */
+  var hfu = tflopsHw / p.cube;                                           /* R37 */
+
+  return {
+    N11: N11, N18: N18, N25: N25, K34: K34, N34: N34, emb: emb, W33: W33,
+    restLayers: restLayers, terms: terms, inner: inner, factor: factor,
+    flopsModel: flopsModel, tflopsModel: tflopsModel, mfu: mfu,
+    flopsHw: flopsHw, tflopsHw: tflopsHw, hfu: hfu
+  };
+}
+
+window.__mfuExport = { D: D, compute: compute, GROUPS: GROUPS };
+
+/* ---------------- 渲染 ---------------- */
+function render(p, r) {
+  /* hero */
+  $("vMfu").innerHTML = pct(r.mfu) + "<span>of " + p.cube + " TFLOPS</span>";
+  var mw = Math.max(0, Math.min(100, r.mfu * 100));
+  var hw = Math.max(0, Math.min(100, r.hfu * 100));
+  $("mfuBar").innerHTML =
+    '<i style="width:' + mw + '%;background:var(--accent)" title="MFU ' + pct(r.mfu) + '"></i>' +
+    '<i style="width:' + Math.max(0, hw - mw) + '%;background:var(--c-a)" title="HFU ' + pct(r.hfu) + '"></i>';
+  $("vMfuSub").innerHTML = "HFU " + pct(r.hfu) + " · TFLOPS/卡 " + r.tflopsModel.toFixed(2) +
+    "（模型）/ " + r.tflopsHw.toFixed(2) + "（硬件） · 重计算 ×" + (1 + p.ckpt / 3).toFixed(4);
+
+  /* blocks */
+  var blocks = [
+    { n: "TFLOPS/卡 · 模型", v: r.tflopsModel.toFixed(2), p: "FLOPs(model)/(world×time×10¹²)" },
+    { n: "TFLOPS/卡 · 硬件", v: r.tflopsHw.toFixed(2), p: "FLOPs(hardware)/(world×time×10¹²)" },
+    { n: "FLOPs(model)", v: fmtFlops(r.flopsModel), p: "单步总计算量" },
+    { n: "FLOPs(hardware)", v: fmtFlops(r.flopsHw), p: "model × (1 + ckpt/3)" },
+    { n: "CUBE 峰值", v: p.cube + " T", p: "每卡理论峰值算力" },
+    { n: "单步迭代", v: p.time + " s", p: "world " + p.world + " 卡 · 共 " + (p.world * p.time) + " 卡·秒" },
+    { n: "gbs / b", v: String(p.gbs / p.b), p: "放大因子 3 × (gbs/b)" },
+    { n: "单样本 FLOPs", v: fmtFlops(r.inner), p: "内层合计（未乘因子）" },
+    { n: "MFU / HFU", v: pct(r.mfu) + " / " + pct(r.hfu), p: "模型口径 / 硬件口径" }
+  ];
+  $("blocks").innerHTML = blocks.map(function (bk) {
+    return '<div class="blk"><div class="n">' + bk.n + '</div><div class="v">' + bk.v +
+      '</div><div class="p">' + bk.p + "</div></div>";
+  }).join("");
+}
+
+/* ---------------- 事件 ---------------- */
+function update() {
+  var p = readParams();
+  if (!p._ok) {
+    $("vMfu").innerHTML = "—";
+    return;
+  }
+  var r = compute(p);
+  render(p, r);
+}
+
+buildConfig();
+document.querySelectorAll(".side input, .side select").forEach(function (el) {
+  el.addEventListener("input", update);
+  el.addEventListener("change", update);
+});
+$("btnReset").addEventListener("click", function () {
+  GROUPS.forEach(function (g) {
+    g.params.forEach(function (pr) { $("inp-" + pr.k).value = D[pr.k]; });
+  });
+  update();
+});
+update();
+</script>
+</body>
+</html>
